@@ -154,5 +154,6 @@
     return parts.map(p => { const v = LA.parseExpr(p).value; if (!v.isConst()) throw new Error('בווקטור מותרים מספרים בלבד'); return v.constVal(); });
   }
 
-  window.UI = { h, s, tex, rich, safe, R, M, matrixTex, colVecTex, solutionTex, freeRange, varTex, wrap, hintLadder, feedback, legend, store, logMistake, logAttempt, exprInput, parseVector, testMode, esc };
+  const live = {};   // מה שמוצג עכשיו (תרגיל, לוח), לקריאה בלבד עבור כלי WebMCP
+  window.UI = { live, h, s, tex, rich, safe, R, M, matrixTex, colVecTex, solutionTex, freeRange, varTex, wrap, hintLadder, feedback, legend, store, logMistake, logAttempt, exprInput, parseVector, testMode, esc };
 })();

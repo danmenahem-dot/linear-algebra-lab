@@ -416,6 +416,7 @@
       box.append(exerciseCard(ex, { mode: 'guided' }));
     }
     lvlBtns(); show();
+    window.UI.live.practice = { root, unit, set(L, s) { level = L; seed = s; store.set(`lvl.${unit}`, L); store.set(`seed.${unit}`, s); lvlBtns(); show(); }, get seed() { return seed; } };
     root.append(h('p', { class: 'note' }, 'רמה 1: זיהוי ומושגים. רמה 2: חישוב ישיר. רמה 3: מקרה עם מלכודת. רמה 4: משתנים חופשיים או שברים. רמה 5: שילוב והעברה. כל שאלה נבנית מחדש, והתשובה נבדקת בחישוב מדויק.'), lvlRow, box);
     return root;
   }
@@ -446,6 +447,7 @@
       hints ? h('details', {}, h('summary', {}, 'רמזים מדורגים'), hints.el) : null,
       opts.mode === 'guided' ? h('p', { class: 'note' }, 'הפתרון המלא נפתח אחרי שבדקתם תשובה לפחות פעם אחת.') : null,
       solBox);
+    if (opts.mode !== 'exam') window.UI.live.exercise = { card, ex, hints, get attempts() { return attempts; }, get solved() { return solved; }, get solutionOpen() { return solBox.childElementCount > 0; } };
     card.ex = ex; card.check = () => ex.answerUI.check(); card.reveal = () => { solBox.innerHTML = ''; solBox.append(ex.solution()); };
     return card;
   }

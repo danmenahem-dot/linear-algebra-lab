@@ -299,6 +299,7 @@
     buildEditor(opts.cells || firstPreset.cells);
     root.append(h('details', { open: opts.editorOpen ? true : null }, h('summary', {}, 'הזנת מטריצה משלכם או בחירת דוגמה'), editor), view);
     try { start(LA.parseMatrix(opts.cells || firstPreset.cells, { aug: opts.aug !== false })); } catch (e) { fb.err(e.message); }
+    window.UI.live.board = { root, cur, branch: br, branches: () => branches, active: () => active, original: () => original };
     return { el: root, load: (cells, a = true) => { aug = a; buildEditor(cells); load(); } };
   }
 
