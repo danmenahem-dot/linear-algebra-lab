@@ -25,6 +25,33 @@
     let paramValue = LA.Q.ONE;
     const cur = () => branches[active].nodes[branches[active].ptr].state;
     const br = () => branches[active];
+    const sessions = window.LabSessions.local;
+    const scope = opts.taskId ? `task:${opts.taskId}` : `free:${opts.unit || 'gauss'}`;
+    let sessionId = null, saveError = '', restoring = false;
+    const saveNotice = h('p', { class: 'note', role: 'status', 'aria-live': 'polite' });
+    const savedSelect = h('select', { class: 'inp', 'aria-label': 'עבודה שמורה', onchange() {
+      if (savedSelect.value) restoreSession(savedSelect.value);
+    } });
+    function persist() {
+      if (!sessionId || restoring) return;
+      try {
+        const ok = sessions.save(scope, sessionId, { original, branches, active, paramValue, solShown,
+          editor: { cells: readCells(true), aug }, taskId: opts.taskId || null },
+          `${original.rows.length}×${LA.nVars(original)} · ${original.rows[0].map(e=>e.toString(original.param || 'k')).join(', ')}`);
+        saveError = ok === false ? 'השמירה נכשלה. השאירו את הלשונית פתוחה עד שיתפנה מקום אחסון.' : '';
+      } catch (e) { saveError = `לא נשמר: ${e.message}`; }
+      saveNotice.textContent = saveError || (UI.testMode ? 'סביבת בדיקה: אין כתיבה לנתוני הלמידה.' : 'העבודה נשמרת אוטומטית בדפדפן הזה.');
+    }
+    function restoreSession(id) {
+      const found = sessions.load(scope, id); if (!found) return false;
+      const v = found.value;
+      if (!v.original || !v.branches?.length || !v.branches[v.active]?.nodes[v.branches[v.active].ptr]) throw new Error('מצב שמור לא תקין; לא בוצע איפוס.');
+      restoring = true;
+      original = v.original; branches = v.branches; active = v.active; paramValue = v.paramValue;
+      solShown = !!v.solShown; sessionId = found.id; aug = v.editor?.aug ?? original.aug;
+      buildEditor(v.editor?.cells || original.rows.map(r=>r.map(e=>e.toString(original.param || 'k'))));
+      restoring = false; render(); return true;
+    }
 
     /* ---------- עורך מטריצה ---------- */
     let m = 3, n = 3, aug = true;
@@ -66,11 +93,13 @@
     function load() {
       try {
         const st = LA.parseMatrix(readCells(), { aug });
-        start(st);
+        const id = sessions.identity(scope, st, opts.taskId);
+        if (!restoreSession(id)) start(st);
         fb.clear();
       } catch (e) { fb.err(e.message); }
     }
     function start(st) {
+      sessionId = sessions.identity(scope, st, opts.taskId);
       original = st;
       branches = [{ label: null, nodes: [{ state: st }], ptr: 0 }];
       active = 0;
@@ -197,6 +226,7 @@
     let solShown = false, treeCache = null;
     const viz = Viz.forSystem();
     function render() {
+      UI.revision=(UI.revision || 0)+1;
       fillSelects(); buildOpUI();
       const st = cur(), v = st.param || 'k', b = br();
       const node = b.nodes[b.ptr], an = LA.analyze(st);
@@ -258,6 +288,10 @@
       b.nodes.forEach((nd, k) => hist.append(h('li', { 'aria-current': k === b.ptr ? 'true' : null, class: k > b.ptr ? 'future' : '', tabindex: 0, onclick() { b.ptr = k; solShown = false; render(); }, html: k === 0 ? (b.label ? `התחלת הענף ${tex(b.label)}` : 'המטריצה המקורית') : tex(LA.opTex(nd.step.op, v)) })));
       right.append(h('div', { class: 'card tight' }, h('b', {}, 'היסטוריה'), h('p', { class: 'note' }, 'לחיצה על שורה מחזירה לאותו שלב. פעולה חדשה מוחקת את השלבים שאחריה.'), hist));
       view.append(h('div', { class: 'split' }, left, right));
+      persist();
+      savedSelect.innerHTML = '';
+      try { sessions.list(scope).forEach(x=>savedSelect.append(h('option', {value:x.id},x.title))); savedSelect.value = sessionId; }
+      catch (e) { saveNotice.textContent = e.message; }
     }
     function paramSlider(st) {
       const v = st.param;
@@ -266,8 +300,8 @@
       const crit = [];
       if (tree) LA.leaves(tree).forEach(l => { if (l.state && l.state.fixed && !crit.some(c => c.eq(l.state.fixed.value))) crit.push(l.state.fixed.value); });
       const out = h('span', { class: 'val' });
-      const rng = h('input', { type: 'range', min: -5, max: 5, step: 0.1, value: paramValue.toNumber(), 'aria-label': `ערך ${v} בהדמיה` });
-      const setV = q => { paramValue = q; rng.value = q.toNumber(); out.innerHTML = tex(`${v} = ${q.tex()}`); viz.update(cur(), original === cur() ? null : original, q); };
+      const rng = h('input', { type: 'range', min: Math.min(-5,paramValue.toNumber()), max: Math.max(5,paramValue.toNumber()), step: 'any', value: paramValue.toNumber(), 'aria-label': `ערך ${v} בהדמיה` });
+      const setV = q => { paramValue = q; rng.min = Math.min(-5,q.toNumber()); rng.max = Math.max(5,q.toNumber()); rng.value = q.toNumber(); out.innerHTML = tex(`${v} = ${q.tex()}`); viz.update(cur(), original === cur() ? null : original, q); persist(); };
       rng.addEventListener('input', () => { let x = Math.round(parseFloat(rng.value) * 10) / 10; const near = crit.find(c => Math.abs(c.toNumber() - x) < 0.051); setV(near || LA.Q.parse(x.toFixed(1))); });
       out.innerHTML = tex(`${v} = ${paramValue.tex()}`);
       return h('div', {}, h('div', { class: 'slider' }, h('span', { html: tex(v) }), rng, out),
@@ -297,9 +331,17 @@
     const firstPreset = PRESETS.find(p => p.id === (opts.preset || 'u3'));
     aug = !firstPreset.hom;
     buildEditor(opts.cells || firstPreset.cells);
-    root.append(h('details', { open: opts.editorOpen ? true : null }, h('summary', {}, 'הזנת מטריצה משלכם או בחירת דוגמה'), editor), view);
-    try { start(LA.parseMatrix(opts.cells || firstPreset.cells, { aug: opts.aug !== false })); } catch (e) { fb.err(e.message); }
-    window.UI.live.board = { root, cur, branch: br, branches: () => branches, active: () => active, original: () => original };
+    root.append(h('div', { class: 'row' }, h('label', {}, 'עבודה שמורה ', savedSelect),
+      h('button', { class: 'btn', type: 'button', onclick() {
+        if (branches.length > 0 && !window.confirm('לאפס את העבודה הנוכחית ואת היסטוריית הדירוג שלה? העבודות האחרות יישמרו.')) return;
+        aug = original.aug; buildEditor(original.rows.map(r=>r.map(x=>x.toString(original.param || 'k')))); start(original);
+      } }, 'איפוס העבודה הנוכחית')), saveNotice,
+      h('details', { open: opts.editorOpen ? true : null }, h('summary', {}, 'הזנת מטריצה משלכם או בחירת דוגמה'), editor), view);
+    editor.addEventListener('input', persist);
+    try {
+      if (!restoreSession()) start(LA.parseMatrix(opts.cells || firstPreset.cells, { aug: opts.aug !== false }));
+    } catch (e) { fb.err(e.message); saveNotice.textContent = 'השמירה הקיימת נשמרה ללא שינוי. לא ניתן לטעון אותה.'; }
+    window.UI.live.board = { root, cur, branch: br, branches: () => branches, active: () => active, original: () => original, taskId: () => sessionId };
     return { el: root, load: (cells, a = true) => { aug = a; buildEditor(cells); load(); } };
   }
 

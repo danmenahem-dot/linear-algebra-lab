@@ -61,12 +61,12 @@
 
   function route() {
     const [, id, a, b] = location.hash.split('/');
-    app.innerHTML = '';
+    UI.revision=(UI.revision || 0)+1; app.innerHTML = '';
     window.scrollTo(0, 0);
     if (id === 'proofs') {
       crumbs.textContent = 'מעבדת הוכחות';
       const p = window.Proofs.PROOFS.find(x => x.id === a);
-      if (p) { window.Proofs.proofView(p, app); track(`הוכחה: ${p.title.replace(/\\\(|\\\)/g, '')}`); } else window.Proofs.proofsHome(app);
+      if (p) { if(p.id==='diff' && window.ProofStudio) window.ProofStudio.view(app,b || 'learn'); else window.Proofs.proofView(p, app); track(`הוכחה: ${p.title.replace(/\\\(|\\\)/g, '')}`); } else window.Proofs.proofsHome(app);
       return;
     }
     if (id === 'exam') { crumbs.textContent = 'סימולציית מבחן'; return window.Practice.examView(app); }

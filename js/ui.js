@@ -130,7 +130,7 @@
   const PFX = 'lalab.';
   const store = {
     get(k, d) { if (testMode) return d; try { const v = localStorage.getItem(PFX + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { if (testMode) return; try { localStorage.setItem(PFX + k, JSON.stringify(v)); } catch (e) { /* אחסון חסום */ } },
+    set(k, v) { if (testMode) return true; try { localStorage.setItem(PFX + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   };
   function logMistake(entry) {
     const arr = store.get('mistakes', []);

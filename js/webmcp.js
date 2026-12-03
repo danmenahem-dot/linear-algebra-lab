@@ -8,6 +8,7 @@
   'use strict';
   const UI = window.UI, { live, store, h } = UI, LA = window.LA;
   const MODES = ['learn', 'guided', 'solve', 'free'];
+  const documentId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
   const json = o => JSON.stringify(o, null, 1);
   const fresh = k => (live[k] && (live[k].card || live[k].root).isConnected ? live[k] : null);
   const untex = s => String(s || '').replace(/<[^>]+>/g, '');   // משמיט HTML, משאיר LaTeX שהמורה קורא
@@ -19,7 +20,7 @@
     const u = window.Units.UNITS.find(x => x.id === id);
     return {
       page: u ? 'unit' : id || 'home', unit: u ? { id: u.id, title: u.title, syllabus: u.syl } : null,
-      mode: u ? mode || 'learn' : null, learnSection: u && (mode || 'learn') === 'learn' ? { index: +arg || 0, title: u.learn[+arg || 0] && u.learn[+arg || 0][0] } : null,
+      mode: fresh('proof') ? fresh('proof').mode : id === 'exam' ? 'exam' : u ? mode || 'learn' : null, learnSection: u && (mode || 'learn') === 'learn' ? { index: +arg || 0, title: u.learn[+arg || 0]?.[0] || null } : null,
       hasExercise: !!fresh('exercise'), hasBoard: !!fresh('board'), units: unitsList(),
     };
   }
@@ -40,6 +41,10 @@
       analysis: { isEchelon: an.isREF, solutionType: an.isREF ? an.type || null : null, [an.isREF ? 'pivots' : 'leadingEntries']: an.pivots.map(p => ({ row: p.r + 1, col: p.c + 1 })) } };
   }
   function hint({ level = 1 } = {}) {
+    if (!Number.isInteger(level) || level < 1 || level > 5) return {error:'רמת רמז חייבת להיות מספר שלם בין 1 ל־5.'};
+    const proof = fresh('proof');
+    if (location.hash.split('/')[1] === 'exam' || proof?.mode === 'exam') return {blocked:true,hint:null,note:'במצב מבחן אין רמזים או פתרונות.'};
+    if(proof?.hint) return proof.hint(level);
     const x = fresh('exercise'), b = fresh('board'), [, , mode] = location.hash.split('/');
     if (b && (mode === 'free' || !x)) {
       const st = b.cur(), v = st.param || 'k', nx = LA.nextStep(st, { jordan: true });
@@ -71,15 +76,18 @@
     return { note: 'נתוני פעילות במעבדה בדפדפן הזה בלבד. אין בהם הערכת שליטה, והם אינם יומן הלמידה של הקורס.', perUnit: per,
       lastPlace: store.get('last', null), mistakesLogged: store.get('mistakes', []).length };
   }
-  function openUnit({ unit, mode = 'learn', section }) {
+  async function openUnit({ unit, mode = 'learn', section }) {
+    if(typeof unit!=='string' || (section != null && (!Number.isInteger(section) || section<0))) return {ok:false,error:'מזהה יחידה ומספר סעיף לא תקינים.'};
     const u = window.Units.UNITS.find(x => x.id === unit);
     if (!u) return { ok: false, error: `אין יחידה בשם ${unit}`, units: unitsList().map(x => x.id) };
     if (!MODES.includes(mode)) return { ok: false, error: `מצב לא מוכר: ${mode}`, modes: MODES };
-    location.hash = `#/${u.id}/${mode}${mode === 'learn' && section != null ? '/' + Math.max(0, Math.min(u.learn.length - 1, section | 0)) : ''}`;
+    const target = `#/${u.id}/${mode}${mode === 'learn' && section != null ? '/' + Math.max(0, Math.min(u.learn.length - 1, section | 0)) : ''}`;
+    if(location.hash !== target) await new Promise(resolve=>{window.addEventListener('hashchange',resolve,{once:true});location.hash=target;});
     return { ok: true, now: location.hash };
   }
   async function newExercise({ unit, level }) {
-    const r = openUnit({ unit, mode: 'guided' }); if (!r.ok) return r;
+    if(!Number.isInteger(level) || level<1 || level>5) return {ok:false,error:'רמת התרגיל חייבת להיות מספר שלם בין 1 ל־5.'};
+    const r = await openUnit({ unit, mode: 'guided' }); if (!r.ok) return r;
     const L = Math.max(1, Math.min(5, level | 0 || 1));
     for (let i = 0; i < 30 && !(live.practice && live.practice.root.isConnected && live.practice.unit === unit); i++) await new Promise(res => setTimeout(res, 50));
     if (!live.practice || live.practice.unit !== unit) return { ok: false, error: 'דף התרגול לא נטען' };
@@ -90,6 +98,7 @@
   const RO = { readOnlyHint: true }, NO_INPUT = { type: 'object', properties: {} };
   const TIERS = {
     view: [
+      { name:'lab_get_proof',title:'מצב ההוכחה',description:'Returns the proof statement, mode and current stage. Student drafts, reasons, selected steps and feedback are returned only with the personal sharing permission. Does not grade free prose.',inputSchema:NO_INPUT,annotations:RO,execute:()=>{const p=fresh('proof');return p?p.snapshot(allowed('personal')):{proof:null,note:'אין פיילוט הוכחה מוצג.'};} },
       { name: 'lab_get_context', title: 'מיקום במעבדה', description: 'Returns where the student is in the Hebrew linear algebra lab: current unit, mode (learn/guided/solve/free), learn section, whether an exercise or the Gauss board is on screen, and the list of units with their learn sections. Call this first.', inputSchema: NO_INPUT, annotations: RO, execute: context },
       { name: 'lab_get_exercise', title: 'התרגיל הנוכחי', description: 'Returns the practice exercise currently on screen: unit, level 1-5, answer kind, the prompt in LaTeX (Hebrew text), how many hints the student already opened, number of checks, solved flag, and whether the full solution is open. It does not include the answer key or what the student typed.', inputSchema: NO_INPUT, annotations: RO, execute: exercise },
       { name: 'lab_get_board', title: 'לוח הדירוג', description: 'Returns the Gauss elimination board on screen: original and current matrix (rows of strings, last column is the right-hand side when augmented), parameter and assumptions, the row-operation history with undone steps marked, case branches, and pivot analysis.', inputSchema: NO_INPUT, annotations: RO, execute: board },
@@ -105,7 +114,7 @@
     ],
   };
 
-  const mc = () => document.modelContext || navigator.modelContext;
+  const mc = () => (UI.testMode && window.LabMCPTestContext) || document.modelContext || navigator.modelContext;
   const ctl = {};
   const KEY = 'lalab.webmcp.';
   const allowed = t => t === 'view' || sessionStorage.getItem(KEY + t) === '1';
@@ -118,7 +127,14 @@
         ctl[t] = new AbortController();
         for (const tool of TIERS[t]) {
           const run = tool.execute;
-          try { await m.registerTool(Object.assign({}, tool, { execute: async (input = {}) => { try { return json(await run(input || {})); } catch (e) { return json({ error: String(e && e.message || e) }); } } }), { signal: ctl[t].signal }); }
+          const signal = ctl[t].signal;
+          try { await m.registerTool(Object.assign({}, tool, { execute: async (input = {}) => {
+            if(signal.aborted || !allowed(t)) return json({error:'ההרשאה לכלי בוטלה.',denied:true});
+            try {
+              const result=await run(input || {}), p=fresh('proof'), b=fresh('board');
+              return json(Object.assign({},result,{snapshot:{taskId:p?.taskId || (b?.taskId?b.taskId():null) || location.hash,revision:UI.revision||0,documentId,stateVersion:`${documentId}:${UI.revision||0}`,capturedAt:new Date().toISOString(),url:location.href}}));
+            } catch (e) { return json({ error: String(e && e.message || e) }); }
+          } }), { signal }); }
           catch (e) { console.warn('WebMCP', tool.name, e); }
         }
       } else if (!allowed(t) && ctl[t]) { ctl[t].abort(); delete ctl[t]; }
@@ -138,7 +154,7 @@
     const box = (t, label) => h('label', { class: 'row', style: { margin: 0 } }, h('input', { type: 'checkbox', checked: allowed(t) ? true : null, onchange(e) { sessionStorage.setItem(KEY + t, e.target.checked ? '1' : '0'); sync(); } }), label);
     panel = h('div', { class: 'card tight', id: 'aiPanel', hidden: true, style: { position: 'absolute', insetInlineEnd: '8px', top: '100%', zIndex: 20, maxWidth: '26em' } },
       h('b', {}, 'חיבור למורה AI (WebMCP)'),
-      h('p', { class: 'note' }, 'המורה רואה תמיד את מה שעל המסך: היחידה, התרגיל, לוח הדירוג ורמז. השאר רק באישורכם, עד שתסגרו את הלשונית.'),
+      h('p', { class: 'note' }, 'מורה מחובר יכול לבקש תמונת מצב של המשימה; אין צפייה רציפה. טיוטות, תשובות ופעילות משותפות רק לאחר הסכמה, עד לביטולה או לסגירת הלשונית. במצב מבחן אין רמזים.'),
       box('personal', 'לשתף את התשובות שהזנתי, מחברת הטעויות וההתקדמות'),
       box('control', 'לאפשר למורה לעבור בין יחידות וליצור תרגילים'));
     btn = h('button', { class: 'btn', type: 'button', id: 'aiBtn', 'aria-expanded': 'false', 'aria-controls': 'aiPanel', onclick() { panel.hidden = !panel.hidden; btn.setAttribute('aria-expanded', String(!panel.hidden)); } });

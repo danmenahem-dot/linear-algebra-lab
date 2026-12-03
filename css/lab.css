@@ -113,3 +113,7 @@ canvas.viz{touch-action:none;cursor:grab}
 @media(max-width:520px){.top .crumbs{display:none}.mgrid input{width:3.3em}main{padding:12px}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .mist li{margin:.4em 0}
+/* Completed proof content remains readable; disabling interaction is separate. */
+.choice:disabled{opacity:1;color:var(--ink);cursor:default}
+.proof-draft{display:block;width:100%;margin:8px 0;resize:vertical;min-height:9em;line-height:1.7}
+@media(max-width:1024px),(pointer:coarse){.btn,.modes a,.tabs button{min-height:44px}.top{gap:8px}}

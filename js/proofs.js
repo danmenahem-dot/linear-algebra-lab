@@ -220,7 +220,7 @@
         { t: 'מספיק להראות ש־\\(x_p + x_h\\) פתרון.', why: 'זו רק הכלה אחת. בלי הכיוון השני ייתכנו פתרונות שלא נתפסו.' },
         { t: 'נגדיר \\(x_h = x + x_p\\).', why: 'אז \\(Ax_h = 2b\\). ההגדרה הנכונה היא ההפרש.' },
       ],
-      condition: 'זו ההצדקה לכתיב \\(x = t\\,v + x_p\\): החלק \\(t\\,v\\) הוא הפתרון הכללי של ההומוגנית, ו־\\(x_p\\) הוא הווקטור הקבוע.',
+      condition: 'בהנחה שהמערכת עקבית, כל הפתרונות הם פתרון פרטי ועוד כל פתרונות ההומוגנית, עם d=n−Rank(A) פרמטרים עצמאיים. במקרה של דרגת חופש אחת בלבד זו ההצדקה לכתיב \\(x = t\\,v + x_p\\): החלק \\(t\\,v\\) הוא הפתרון הכללי של ההומוגנית, ו־\\(x_p\\) הוא הווקטור הקבוע.',
     },
     {
       id: 'unique-hom', unit: 'rank', title: 'יחידות ב־\\(Ax=b\\) ← רק הטריוויאלי ב־\\(Ax=0\\)',
@@ -299,9 +299,10 @@
           poolEl.innerHTML = '';
           pool.filter(o => !o.used).forEach(o => poolEl.append(h('button', { class: 'btn choice', type: 'button', html: rich(o.t), onclick(e) {
             if (o.bad) { e.currentTarget.classList.add('wrong'); fb.no(`צעד שגוי: ${o.bad}`); logMistake({ unit: p.unit, kind: 'concept', text: `הוכחה: ${p.title}`, why: o.bad }); return; }
-            if (o.i !== built.length) { fb.info(o.i > built.length ? 'הצעד נכון, אבל עוד מוקדם מדי: הוא נשען על משהו שעדיין לא הוכח. מה צריך לבסס קודם?' : 'הצעד הזה כבר מופיע.'); return; }
-            o.used = true; built.push(o.i); chainEl.append(h('li', { html: rich(o.t) })); fb.ok('נכון. השלב הזה נובע מהקודמים.');
-            if (built.length === p.chain.length) { poolEl.innerHTML = ''; setTimeout(next, 300); } else drawPool();
+            const evaluation = ProofLogic.evaluate(p, built, o.i);
+            if (!evaluation.accepted) { fb.info(evaluation.text); return; }
+            o.used = true; built.push(o.i); chainEl.append(h('li', { html: rich(o.t) })); fb.ok(evaluation.text);
+            if (ProofLogic.complete(p, built)) { poolEl.innerHTML = ''; setTimeout(next, 300); } else drawPool();
           } })));
         };
         drawPool();
@@ -316,11 +317,13 @@
     renderStage();
   }
   function writeup(p, earned) {
-    return h('div', { class: 'card' },
+    const result = h('div', { class: 'card' },
       h('h3', { style: { marginTop: 0 } }, earned ? 'ההוכחה שבניתם, בנוסח מבחן' : 'ההוכחה המלאה, בנוסח מבחן'),
       h('ol', { class: 'chain' }, p.chain.map(t => h('li', { html: rich(t) }))),
       h('p', { html: rich('∎') }),
       h('div', { class: 'intu', html: rich(`<b>הכרחי ומספיק / למה התנאים חשובים</b>${p.condition}`) }));
+    if(p.id==='structure' && UI.familyView) result.append(UI.familyView());
+    return result;
   }
 
   function proofsHome(root, unitFilter) {

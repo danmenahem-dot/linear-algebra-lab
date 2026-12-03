@@ -68,12 +68,18 @@
     }
     for (const [k, lab] of [['a1', 'a₁'], ['b1', 'b₁'], ['c1', 'c₁'], ['a2', 'a₂'], ['b2', 'b₂'], ['c2', 'c₂']]) {
       const out = h('span', { class: 'val' }, String(vals[k]));
-      const inp = h('input', { type: 'range', min: -5, max: 5, step: 0.5, value: vals[k], 'aria-label': lab, oninput(e) { vals[k] = +e.target.value; out.textContent = String(vals[k]); upd(); } });
-      sliders.append(h('div', { class: 'slider' }, h('span', { class: k.endsWith('1') ? '' : '' }, lab), inp, out));
+      const number = h('input', {class:'inp',type:'number',step:'any',value:vals[k],'aria-label':`ערך מספרי ${lab}`,style:{width:'5em'}});
+      const inp = h('input', { type:'range',min:-12,max:12,step:'any',value:vals[k],'aria-label':lab });
+      const set = value => {
+        const x=Number(value); if(value==='' || !Number.isFinite(x)) { number.setCustomValidity('הזינו מספר סופי'); return; }
+        number.setCustomValidity(''); vals[k]=x; inp.min=Math.min(-12,x); inp.max=Math.max(12,x); inp.value=x; number.value=x; out.textContent=String(x); upd();
+      };
+      inp.addEventListener('input',()=>set(inp.value)); number.addEventListener('input',()=>set(number.value));
+      sliders.append(h('div', { class:'slider', 'data-coefficient':k },h('span',{},lab),inp,out,number));
     }
     const presets = h('div', { class: 'row' }, h('span', { class: 'note' }, 'נסו:'),
       [['חיתוך', { a1: 1, b1: 1, c1: 4, a2: 2, b2: -1, c2: -1 }], ['מקבילים', { a1: 1, b1: 1, c1: 4, a2: 2, b2: 2, c2: 10 }], ['מתלכדים', { a1: 1, b1: 1, c1: 4, a2: 2, b2: 2, c2: 8 }], ['משוואה מנוונת 0=0', { a1: 1, b1: -1, c1: 1, a2: 0, b2: 0, c2: 0 }], ['0=3', { a1: 1, b1: -1, c1: 1, a2: 0, b2: 0, c2: 3 }]]
-        .map(([t, p]) => h('button', { class: 'btn', type: 'button', onclick() { Object.assign(vals, p); sliders.querySelectorAll('input').forEach((inp, i) => { const k = ['a1', 'b1', 'c1', 'a2', 'b2', 'c2'][i]; inp.value = vals[k]; inp.nextSibling.textContent = String(vals[k]); }); upd(); } }, t)));
+        .map(([t, p]) => h('button', { class: 'btn', type: 'button', onclick() { Object.assign(vals, p); sliders.querySelectorAll('[data-coefficient]').forEach(row => { const k=row.dataset.coefficient; row.querySelectorAll('input').forEach(inp=>{ inp.value=vals[k]; }); row.querySelector('.val').textContent=String(vals[k]); }); upd(); } }, t)));
     upd();
     return h('div', { class: 'split' }, h('div', {}, viz.el), h('div', {}, presets, sliders, read));
   }
@@ -89,14 +95,14 @@
     const info = h('div', {});
     let val = LA.Q.ONE.add(LA.Q.parse('0.5'));
     const set = q => {
-      val = q; rng.value = q.toNumber(); out.innerHTML = tex(`${v} = ${q.tex()}`);
+      val = q; rng.min = Math.min(-4,q.toNumber()); rng.max = Math.max(4,q.toNumber()); rng.value = q.toNumber(); out.innerHTML = tex(`${v} = ${q.tex()}`);
       const rows = Viz.rowsAt(st, q); if (!rows) return;
       const sol = Viz.exactSolve(rows);
       viz.update(rows, { sol });
       info.innerHTML = '';
       info.append(M(matrixTex(LA.makeState(rows))), h('p', { html: rich(`ב־\\(${v} = ${q.tex()}\\): <b>${SV.TYPE[sol.type]}</b> (\\(\\operatorname{rank}(A) = ${sol.an.rankA},\\ \\operatorname{rank}(A^*) = ${sol.an.rankAug}\\)).`) }));
     };
-    const rng = h('input', { type: 'range', min: -4, max: 4, step: 0.1, 'aria-label': `ערך ${v}`, oninput() { const x = Math.round(+rng.value * 10) / 10; set(crit.find(c => Math.abs(c.toNumber() - x) < 0.051) || LA.Q.parse(x.toFixed(1))); } });
+    const rng = h('input', { type: 'range', min: -4, max: 4, step: 'any', 'aria-label': `ערך ${v}`, oninput() { const x = Math.round(+rng.value * 10) / 10; set(crit.find(c => Math.abs(c.toNumber() - x) < 0.051) || LA.Q.parse(x.toFixed(1))); } });
     const root = h('div', { class: 'split' }, viz.el, h('div', {},
       M(matrixTex(st)), h('div', { class: 'slider' }, h('span', { html: tex(v) }), rng, out),
       h('div', { class: 'row' }, h('span', { class: 'note' }, 'ערכים מיוחדים:'), crit.map(c => h('button', { class: 'btn', type: 'button', onclick() { set(c); }, html: tex(`${v} = ${c.tex()}`) }))),
@@ -147,7 +153,7 @@
         ['סיכום', () => h('div', {},
           box('thm', 'חייבים לזכור', 'לכל מערכת ליניארית יש 0, 1 או אינסוף פתרונות. פתרון חייב לקיים את כל המשוואות.'),
           box('intu', 'חשוב להבין', 'משוואה שהיא צירוף של אחרות לא מוסיפה אילוץ: הישר שלה עובר דרך נקודות החיתוך של האחרות.'),
-          box('defn', 'עוזר לאינטואיציה', 'שני נעלמים: ישרים במישור. שלושה: מישורים במרחב. כל משוואה מוסיפה אילוץ ומצמצמת את המרחב, אלא אם היא תלויה באחרות.'))],
+          box('defn', 'עוזר לאינטואיציה', 'שני נעלמים: ישרים במישור. שלושה: מישורים במרחב. משוואה עם מקדמים שאינם כולם אפס מתארת ישר בשני נעלמים או מישור בשלושה. משוואה מנוונת היא 0=0 או סתירה. משוואה נוספת יכולה לצמצם את קבוצת הפתרונות, לא לשנות אותה, או ליצור סתירה.'))],
       ],
       free: () => h('div', {}, linesLab(), h('h3', {}, 'תמונת העמודות'), Viz.columnPicture().el),
     },
@@ -205,9 +211,9 @@
         ['הגדרה ותכונה ראשונה', () => h('div', {},
           defn('מערכת הומוגנית', '\\(Ax = 0\\): כל אגפי הימין אפס. \\(x=0\\), <b>הפתרון הטריוויאלי</b>, פותר תמיד, ולכן מערכת הומוגנית עקבית תמיד.'),
           thm('פתרון לא טריוויאלי', 'ל־\\(Ax=0\\) יש פתרון \\(x\\neq0\\) אם ורק אם \\(\\operatorname{rank}(A) < n\\). במקרה כזה יש אינסוף פתרונות (<a href="#/proofs/scaled">הוכחה</a>). בפרט, אם \\(n > m\\) תמיד יש פתרון לא טריוויאלי (<a href="#/proofs/morevars">הוכחה</a>).'))],
-        ['המבנה של הפתרון הכללי', () => h('div', {},
+        ['המבנה של הפתרון הכללי', () => h('div', {}, UI.familyView(),
           thm('פרטי ועוד הומוגני', 'אם \\(x_p\\) פתרון של \\(Ax=b\\), אז כל הפתרונות הם בדיוק \\(x_p + x_h\\) כאשר \\(Ax_h = 0\\) (<a href="#/proofs/structure">הוכחה בשתי הכלות</a>).'),
-          intu('גאומטרית', 'פתרונות ההומוגנית עוברים דרך הראשית: ישר או מישור דרך 0. פתרונות של \\(Ax=b\\) הם אותו עצם, <b>מוזז</b> ב־\\(x_p\\). זו בדיוק המשמעות של הכתיב \\(t\\,v + x_p\\).'),
+          intu('גאומטרית', 'פתרונות ההומוגנית עוברים דרך הראשית. ממדם יכול להיות 0 (רק האפס), 1 (ישר), 2 (מישור), או יותר; בממד גבוה הציור הוא המחשה חלקית בלבד. פתרונות של \\(Ax=b\\) הם אותו עצם, <b>מוזז</b> ב־\\(x_p\\). כאשר יש דרגת חופש אחת בלבד, זו המשמעות של הכתיב \\(t\\,v + x_p\\).'),
           (() => {
             const viz = Viz.planes3d();
             const rows = (bb) => [[1, 1, 1, bb[0]], [1, -1, 2, bb[1]]].map(r => r.map(x => LA.Q.of(x)));
